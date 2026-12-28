@@ -1,3 +1,4 @@
+import {extra,setup,convert,config,artwork} from './extras.js'
 import './auth.js'
 import {editableWord} from './editable.js'
 import {PDFDocument,degrees,rgb} from 'pdf-lib'
@@ -30,13 +31,13 @@ function pump(){
  }
 }
 async function preview(file,row,label){
- if(!row.isConnected)return
+ if(!row.isConnected||!/[.](pdf|jpe?g|png|webp)$/i.test(file.name))return
  let canvas=document.createElement('canvas'),ctx=canvas.getContext('2d'),job
  try{
  if(file.name.toLowerCase().endsWith('.pdf')){
  job=getDocument({data:await file.arrayBuffer(),isEvalSupported:false,useSystemFonts:true})
  let doc=await job.promise
- if(!row.isConnected)return
+ if(!row.isConnected||!/[.](pdf|jpe?g|png|webp)$/i.test(file.name))return
  label.textContent+=' · '+doc.numPages+(doc.numPages===1?' página':' páginas')
  let pg=await doc.getPage(1),v=pg.getViewport({scale:1}),viewport=pg.getViewport({scale:200/Math.max(v.width,v.height)})
  canvas.width=viewport.width;canvas.height=viewport.height
@@ -59,16 +60,19 @@ const options={
 
 const groups=['Todas','Organizar','Convertir','Optimizar','Editar']
 const desc=['Convierte tus documentos a Word editable.','Combina documentos en el orden que elijas.','Separa un documento por páginas o rangos.','Reduce el tamaño de documentos con imágenes.','Guarda cada página como imagen JPG.','Crea un PDF con tus fotos JPG o PNG.','Gira todas las páginas de tu documento.','Guarda solo las páginas que necesitas.','Agrega números al pie de cada página.','Añade un texto en diagonal a tu PDF.','Recupera el texto seleccionable en formato TXT.','Quita páginas sin modificar el original.']
+tools.push(...extra.map(([n,d,t,c,a])=>[n,d,t,a]))
+desc.push(...extra.map(row=>row[5]||row[1]))
+groups.push('Seguridad','Inteligencia','Automatizar')
 function grid(){
  $('filters').replaceChildren()
  groups.forEach((label,n)=>{let btn=document.createElement('button');btn.textContent=label;btn.className=n===category?'chosen':'';btn.onclick=()=>{category=n;grid()};$('filters').append(btn)})
 
  $('grid').replaceChildren()
-  ;[0,1,2,3,4,5,6,7,8,9,10,11].forEach(i=>{
+  ;[1,2,3,0,12,13,14,15,16,17,4,5,18,9,6,19,20,21,22,23,24,8,25,26,27,28,29,30,31,32,33,34,7,11,10].forEach(i=>{
  let [name,,tag]=tools[i]
- if(category&&[2,1,1,3,2,2,4,1,4,4,2,1][i]!==category)return
+ if(category&&([2,1,1,3,2,2,4,1,4,4,2,1][i]||extra[i-12][3])!==category)return
  if(!name.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').includes($('search').value.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'')))return
- let b=document.createElement('button');b.innerHTML=icon(tag,colors[i%6])+name+'<small>'+desc[i]+'</small>';b.className='';b.disabled=busy;b.onclick=()=>{init(i);scrollTo(0,0)};$('grid').append(b)})
+ let b=document.createElement('button');b.dataset.tool=i;b.innerHTML=artwork(i)+name+'<small>'+desc[i]+'</small>';b.className='';b.disabled=busy;b.onclick=()=>{init(i);scrollTo(0,0)};$('grid').append(b)})
  if(!$('grid').children.length)$('grid').textContent='No se encontraron herramientas.'
 }
 $('search').oninput=grid
@@ -78,6 +82,7 @@ function init(i){
  $('art').innerHTML=icon(i===5?'IMG':'PDF',i===5?colors[5]:'#ed494d')+'→'+icon(i===5?'PDF':tag,i===5?'#ed494d':colors[i%6])
  $('file').multiple=[1,5].includes(i);$('file').accept=i===5?'image/jpeg,image/png':'.pdf'
  $('opts').innerHTML=options[i]||([7,11].includes(i)?'<label>Páginas <input id="param" placeholder="Ej. 1, 3-5"></label>':i===6?'<label>Giro <select id="param"><option>90</option><option>180</option><option>270</option></select> °</label>':i===9?'<label>Texto <input id="param" maxlength="35" value="BORRADOR"></label>':'')
+ if(i>=12)config(i,$('file'),$('opts'),$('art'))
  grid();draw()
 }
 function draw(){
@@ -89,6 +94,12 @@ function draw(){
  $('hint').textContent='O arrastra '+($('file').multiple?'tus archivos':'tu PDF')+' aquí · Máximo 20 MB'
  $('go').hidden=$('reset').hidden=!files.length;$('opts').hidden=!files.length||!$('param')
  $('art').hidden=!!files.length
+ if(mode>=12){
+ $('opts').hidden=(!files.length&&mode!==25)||!$('opts').innerHTML
+ $('pick').textContent=files.length?($('file').multiple?'Añadir archivos':'Cambiar archivo'):({14:'Seleccionar Word',15:'Seleccionar PowerPoint',16:'Seleccionar Excel',19:'Seleccionar HTML',25:'Tomar o elegir foto',27:'Seleccionar dos PDF'}[mode]||'Seleccionar archivo PDF')
+ $('hint').textContent='Arrastra tus archivos aquí · Máximo 20 MB'
+ setup(mode,files).catch(()=>{$('status').textContent='No se pudo abrir la vista previa.'})
+ }
  files.forEach((f,i)=>{
  let r=document.createElement('div');r.className='row';let s=document.createElement('span');s.textContent=f.name+' · '+Math.ceil(f.size/1000)+' KB';r.append(s)
  for(let [label,delta] of [['↑',-1],['↓',1],['×',0]]){
@@ -105,9 +116,9 @@ function draw(){
  queue.push(()=>preview(f,r,s));pump()})
 }
 function accept(batch){
- if(busy||!batch.length)return
+ if(busy||!batch.length)return; if(!$('download').hidden)init(mode)
  let a=$('file').multiple?files.concat([...batch]):[...batch]
- if(a.length>($('file').multiple?20:1)||a.some(f=>!(mode===5?/\.(png|jpe?g)$/i:/\.pdf$/i).test(f.name))||a.reduce((s,f)=>s+f.size,0)>20000000){$('status').textContent='Revisa el formato, la cantidad y el límite total de 20 MB.';return}
+ if(a.length>($('file').multiple?20:1)||a.some(f=>mode>=12?!$('file').accept.split(',').includes('.'+f.name.split('.').pop().toLowerCase()):!(mode===5?/\.(png|jpe?g)$/i:/\.pdf$/i).test(f.name))||a.reduce((s,f)=>s+f.size,0)>20000000){$('status').textContent='Revisa el formato, la cantidad y el límite total de 20 MB.';return}
  files=a;draw()
 }
 $('pick').onclick=()=>$('file').click()
@@ -121,6 +132,7 @@ function fail(message){throw new Error('!'+message)}
 let note=''
 async function processPDF(){
  let f=files[0],param=$('param')?.value.trim(),out=await PDFDocument.create()
+ if(mode>=12){let result=await convert(mode,files);note=result[2]||'';return result}
  if([0,3,4,10].includes(mode)){
  const job=getDocument({data:await f.arrayBuffer(),isEvalSupported:false,useSystemFonts:true})
  try{
@@ -229,21 +241,21 @@ async function processPDF(){
 }
 $('go').onclick=async()=>{
  busy=true;note='';grid();document.querySelectorAll('button,input,select').forEach(b=>b.disabled=true)
- $('status').textContent='Procesando…'
+ $('status').textContent='Procesando…';$('drop').classList.add('working')
  try{
  let [data,ext]=await processPDF()
- url=URL.createObjectURL(new Blob([data],{type:({pdf:'application/pdf',txt:'text/plain;charset=utf-8',zip:'application/zip',docx:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'})[ext]}))
+ url=URL.createObjectURL(new Blob([data],{type:({md:'text/markdown',pptx:'application/vnd.openxmlformats-officedocument.presentationml.presentation',xlsx:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',pdf:'application/pdf',txt:'text/plain;charset=utf-8',zip:'application/zip',docx:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'})[ext]}))
  let link=$('download');link.href=url;link.download=files[0].name.replace(/\.[^.]+$/,'')+'-TicoPDF.'+ext;link.hidden=false;link.textContent='Descargar '+ext.toUpperCase()+' · '+Math.ceil((data.size||data.byteLength||new Blob([data]).size)/1000)+' KB'
  for(let id of ['pick','opts','go','hint'])$(id).hidden=true
- $('list').replaceChildren();$('status').textContent='Listo para descargar. '+note;$('status').style.marginBottom='14px'
+ if(mode>=12)$('opts').replaceChildren();$('list').replaceChildren();$('status').textContent='Listo para descargar. '+note;$('status').style.marginBottom='14px'
  }catch(e){console.error(e);$('status').textContent=e.message?.startsWith('!')?e.message.slice(1):'No pudimos leer el archivo. Comprueba que esté completo y sin contraseña.'}
- finally{busy=false;document.querySelectorAll('button,input,select').forEach(b=>{if(!b.closest('#buttons'))b.disabled=false})}
+ finally{$('drop').classList.remove('working');busy=false;document.querySelectorAll('button,input,select').forEach(b=>{if(!b.closest('#buttons'))b.disabled=false})}
 }
 
 function home(e){
  e?.preventDefault()
  if(busy)return
- files=[];draw();$('work').hidden=true;$('home').hidden=$('catalog').hidden=false
+ files=[];$('opts').replaceChildren();draw();$('work').hidden=true;$('home').hidden=$('catalog').hidden=false
  $('search').value='';category=0;grid();scrollTo(0,0)
 }
 for(let id of ['brand','back','all'])$(id).onclick=home

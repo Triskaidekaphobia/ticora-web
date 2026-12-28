@@ -6,7 +6,7 @@ export async function editableWord(doc,status){
  async function recognize(c,i,k){
  status('Reconociendo texto · '+i+' de '+doc.numPages)
   if(!worker){
- url=URL.createObjectURL(new Blob([`self.fetch=async function(path){if(!String(path).endsWith('spa.traineddata.gz')) throw Error('Archivo OCR no disponible');return new Response(Uint8Array.from(atob("${SPANISH}"),c=>c.charCodeAt(0)))};\n`,OCRJS],{type:'text/javascript'}))
+ url=URL.createObjectURL(new Blob([`const nativeFetch=self.fetch.bind(self);self.fetch=async function(path){if(String(path).startsWith('data:'))return nativeFetch(path);if(!String(path).endsWith('spa.traineddata.gz')) throw Error('Archivo OCR no disponible');return new Response(Uint8Array.from(atob("${SPANISH}"),c=>c.charCodeAt(0)))};\n`,OCRJS],{type:'text/javascript'}))
  worker=await createWorker('spa',1,{workerPath:url,workerBlobURL:false,cacheMethod:'none'})
  }
  let {data}=await worker.recognize(c,{},{blocks:true,text:true})
